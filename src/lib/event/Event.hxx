@@ -34,6 +34,7 @@ struct rrr_event_queue;
 #include <forward_list>
 #include <memory>
 #include <string>
+#include <cstdint>
 
 namespace RRR::Event {
 	class Collection;
