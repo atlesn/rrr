@@ -65,6 +65,8 @@ struct rrr_cmodule_worker {
 	unsigned long long int to_fork_write_retry_counter;
 	unsigned long long int to_parent_write_retry_counter;
 
+	struct rrr_cmodule_dupqueue *dupqueue;
+
 	uint64_t total_msg_processed;
 
 	struct rrr_settings *settings_parent;

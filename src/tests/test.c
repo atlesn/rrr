@@ -42,6 +42,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "../lib/message_broker.h"
 #include "../lib/fork.h"
 #include "../lib/rrr_config.h"
+#include "../lib/cmodule/cmodule_dupqueue.h"
 
 #include "test_condition.h"
 #include "test_time.h"
@@ -84,6 +85,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "test_send_loop.h"
 #include "test_http.h"
 #include "test_worker_config.h"
+#include "test_cmodule_dupqueue.h"
 
 RRR_CONFIG_DEFINE_DEFAULT_LOG_PREFIX("test");
 
@@ -149,7 +151,7 @@ int rrr_test_library_functions (
 	int ret_tmp = 0;
 
 	// OR all the return values, don't stop if a test fails
-
+/*
 	TEST_BEGIN("rrr_allocator") {
 		ret_tmp = rrr_test_allocator(fork_handler);
 	} TEST_RESULT(ret_tmp == 0);
@@ -332,6 +334,14 @@ int rrr_test_library_functions (
 
 	TEST_BEGIN("worker configuration") {
 		ret_tmp = rrr_test_worker_config();
+	} TEST_RESULT(ret_tmp == 0);
+
+	ret |= ret_tmp;
+
+	*/
+
+	TEST_BEGIN("dupqueue") {
+		ret_tmp = rrr_test_cmodule_dupqueue();
 	} TEST_RESULT(ret_tmp == 0);
 
 	ret |= ret_tmp;

@@ -663,6 +663,11 @@ static int __rrr_cmodule_helper_read_from_fork_callback (const void *data, size_
 	return 0;
 }
 
+static int __rrr_cmodule_helper_read_from_fork_done_callback (void *arg) {
+	(void)(arg);
+	return 0;
+}
+
 static int __rrr_cmodule_helper_read_from_worker (
 		uint16_t *amount,
 		struct rrr_cmodule_worker *worker,
@@ -689,8 +694,10 @@ static int __rrr_cmodule_helper_read_from_worker (
 
 	if ((ret = rrr_cmodule_channel_receive_messages (
 			amount,
+			100,
 			worker->channel_to_parent,
 			__rrr_cmodule_helper_read_from_fork_callback,
+			__rrr_cmodule_helper_read_from_fork_done_callback,
 			&callback_data
 	)) != 0) {
 		if (ret == RRR_CMODULE_CHANNEL_EMPTY) {

@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "cmodule_worker.h"
 #include "cmodule_channel.h"
 #include "cmodule_struct.h"
+#include "cmodule_dupqueue.h"
 
 #include "../fork.h"
 #include "../mmap_channel.h"
@@ -423,7 +424,7 @@ struct rrr_cmodule_process_callback_data {
 	unsigned int total_count;
 };
 
-static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t data_size, void *arg) {
+static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t data_size, void *arg) {
 	struct rrr_cmodule_process_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
 
@@ -535,6 +536,29 @@ static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t dat
 	return ret;
 }
 
+static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
+	struct rrr_cmodule_process_callback_data *callback_data = arg;
+	struct rrr_cmodule_worker *worker = callback_data->worker;
+
+	return rrr_cmodule_dupqueue_read_and_clear (
+		worker->dupqueue,
+		__rrr_cmodule_worker_loop_message_callback,
+		callback_data
+	);
+}
+
+static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t data_size, void *arg) {
+	struct rrr_cmodule_process_callback_data *callback_data = arg;
+	struct rrr_cmodule_worker *worker = callback_data->worker;
+
+	const struct rrr_msg_msg *msg = data;
+	if (!MSG_IS_MSG(msg)) {
+		return rrr_cmodule_dupqueue_put(worker->dupqueue, NULL, 0, data, data_size);
+	}
+
+	return rrr_cmodule_dupqueue_put(worker->dupqueue, MSG_TOPIC_PTR(msg), MSG_TOPIC_LENGTH(msg), data, data_size);
+}
+
 struct rrr_cmodule_worker_event_callback_data {
 	struct rrr_cmodule_worker *worker;
 	int (*custom_tick_callback)(RRR_CMODULE_CUSTOM_TICK_CALLBACK_ARGS);
@@ -564,8 +588,10 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 	int ret_tmp;
 	if ((ret_tmp = rrr_cmodule_channel_receive_messages (
 			amount,
+			1000,
 			worker->channel_to_fork,
 			__rrr_cmodule_worker_loop_read_callback,
+			__rrr_cmodule_worker_loop_read_done_callback,
 			&callback_data->read_callback_data
 	)) != 0) {
 		if (ret_tmp != RRR_CMODULE_CHANNEL_EMPTY) {
@@ -1240,9 +1266,14 @@ int rrr_cmodule_worker_init (
 	ALLOCATE_TMP_NAME(to_fork_name, config->name_debug, "ch-to-fork");
 	ALLOCATE_TMP_NAME(to_parent_name, config->name_debug, "ch-to-parent");
 
+	if ((ret = rrr_cmodule_dupqueue_new(&worker->dupqueue)) != 0) {
+		RRR_MSG_0("Could not create dupqueue in %s\n", __func__);
+		goto out;
+	}
+
 	if ((ret = rrr_mmap_channel_new(&worker->channel_to_fork, to_fork_name)) != 0) {
 		RRR_MSG_0("Could not create mmap channel in %s\n", __func__);
-		goto out_free;
+		goto out_destroy_dupqueue;
 	}
 
 	if ((ret = rrr_mmap_channel_new(&worker->channel_to_parent, to_parent_name)) != 0) {
@@ -1319,8 +1350,8 @@ int rrr_cmodule_worker_init (
 		rrr_mmap_channel_destroy(worker->channel_to_parent);
 	out_destroy_channel_to_fork:
 		rrr_mmap_channel_destroy(worker->channel_to_fork);
-	out_free:
-		rrr_free(worker);
+	out_destroy_dupqueue:
+		rrr_cmodule_dupqueue_destroy(worker->dupqueue);
 	out:
 		RRR_FREE_IF_NOT_NULL(to_fork_name);
 		RRR_FREE_IF_NOT_NULL(to_parent_name);
@@ -1344,6 +1375,8 @@ void rrr_cmodule_worker_cleanup (
 
 	rrr_mmap_channel_destroy(worker->channel_to_fork);
 	rrr_mmap_channel_destroy(worker->channel_to_parent);
+
+	rrr_cmodule_dupqueue_destroy(worker->dupqueue);
 
 	RRR_FREE_IF_NOT_NULL(worker->name);
 }
