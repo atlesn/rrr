@@ -1,4 +1,4 @@
-.Dd 2025-02-25
+.Dd 2026-12-11
 .TH RRR.CONF 5
 .SH NAME
 Read Route Record is a dynamic module-based message handling program
@@ -4248,6 +4248,15 @@ macros to print messages like the reset of RRR does.
 .It X_drop_on_error={yes|no}
 If there is an error during processing of a message, just drop it instead of restarting the program.
 Defaults to no.
+
+.X X_duplication_queue={yes|no}
+Have messages with the same topic arriving in a short amount of time, e.g. while they have not yet been processed,
+de-duplicated so that only the most recent one is processed and the older ones are dropped. This may reduce the
+load on a processor in high-load situations where not all messages can be processed, preventing dieback. Also,
+this may prevent old messages which may no longer be relevant from being processed in such a situation.
+Messages without topic will always be delivered.
+Defaults to no.
+
 .El
 .SS cmodule sub instances
 Multiple forks of the same script, but with different configuration, may be spawned by using sub instances.

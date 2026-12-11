@@ -150,27 +150,36 @@ int rrr_cmodule_channel_send_message_and_address (
 
 int rrr_cmodule_channel_receive_messages (
 		uint16_t *amount,
+		int max,
 		struct rrr_mmap_channel *channel,
-		int (*callback)(const void *data, size_t data_size, void *arg),
+		int (*msg_callback)(const void *data, size_t data_size, void *arg),
+		int (*done_callback)(void *arg),
 		void *callback_arg
 ) {
 	int ret = 0;
 
 	int did_read = 0;
-	int max = 100;
 	do {
 		did_read = 0;
 		ret = rrr_mmap_channel_read_with_callback (
 				&did_read,
 				channel,
-				callback,
+				msg_callback,
 				callback_arg
 		);
 		if (did_read) {
 			(*amount)--;
 		}
-	} while (--max >= 0 && *amount > 0 && ret == 0 && did_read);
+		if (ret != 0) {
+			goto out;
+		}
+	} while (--max >= 0 && *amount > 0 && did_read);
 
+	if ((ret = done_callback(callback_arg)) != 0) {
+		goto out;
+	}
+
+	out:
 	return ret;
 }
 

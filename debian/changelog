@@ -1,8 +1,8 @@
-rrr (1.40-6forky1) forky; urgency=medium
+rrr (1.40-6forky2) forky; urgency=medium
 
   * Forky release
 
- -- Atle Solbakken <atle@goliathdns.no>  Fri, 04 Sep 2026 13:33:45 +0200
+ -- Atle Solbakken <atle@goliathdns.no>  Fri, 11 Dec 2026 13:27:35 +0100
 
 rrr (1.40-6) trixie; urgency=medium
 
@@ -17,6 +17,8 @@ rrr (1.40-6) trixie; urgency=medium
     * New configuration parameter X_worker_fanout to duplicate messages to cmodule workers
     * Configuration parameter for HTTP/TLS client modules to disable check of
       server certificates
+    * New duplication queue for cmodules dropping messages with same topic in high load
+      situations.
 
   * Fixes:
     * Conformity to HTTP2 library with respect to when data for response or request

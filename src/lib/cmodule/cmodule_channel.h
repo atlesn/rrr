@@ -57,8 +57,10 @@ int rrr_cmodule_channel_send_message_and_address (
 );
 int rrr_cmodule_channel_receive_messages (
 		uint16_t *amount,
+		int max,
 		struct rrr_mmap_channel *channel,
 		int (*callback)(const void *data, size_t data_size, void *arg),
+		int (*done_callback)(void *arg),
 		void *callback_arg
 );
 void rrr_cmodule_channel_maintenance (
