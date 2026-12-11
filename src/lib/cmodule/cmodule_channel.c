@@ -157,7 +157,6 @@ int rrr_cmodule_channel_receive_messages (
 		void *callback_arg
 ) {
 	int ret = 0;
-
 	int did_read = 0;
 	do {
 		did_read = 0;

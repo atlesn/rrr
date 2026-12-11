@@ -421,8 +421,8 @@ struct rrr_cmodule_process_callback_data {
 	struct rrr_cmodule_worker *worker;
 	int (*process_callback) (RRR_CMODULE_PROCESS_CALLBACK_ARGS);
 	void *process_callback_arg;
-	unsigned int total_count;
-	unsigned int processed_count;
+	uint64_t processing_time;
+	uint64_t processing_count;
 };
 
 static int __rrr_cmodule_worker_loop_message_process (
@@ -542,15 +542,37 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 	struct rrr_cmodule_process_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
 
-	callback_data->processed_count++;
+	int ret = 0;
 
-	return __rrr_cmodule_worker_loop_message_process (
+		uint64_t time_begin = rrr_time_get_64();
+
+	if ((ret = __rrr_cmodule_worker_loop_message_process (
 		worker,
 		data,
 		data_size,
 		callback_data->process_callback,
 		callback_data->process_callback_arg
-	);
+	)) != 0) {
+		goto out;
+	}
+
+	uint64_t time_end = rrr_time_get_64();
+
+	callback_data->processing_time += time_end - time_begin;
+	callback_data->processing_count++;
+
+	if (callback_data->processing_count == 1000) {
+		uint64_t interval = callback_data->processing_time / 5;
+		callback_data->processing_time = 0;
+		callback_data->processing_count = 0;
+		EVENT_INTERVAL_SET(worker->dupqueue_event, interval);
+
+		RRR_DBG_1("Processing time for 1000 messages: %luus, set duplication queue interval to %luus in worker %s\n",
+				callback_data->processing_time, interval, worker->name);
+	}
+
+	out:
+	return ret;
 }
 
 static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
@@ -560,7 +582,9 @@ static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
 	if (!worker->do_duplication_queue)
 		return 0;
 
-	EVENT_ACTIVATE(worker->dupqueue_event);
+	if (!EVENT_PENDING(worker->dupqueue_event)) {
+		EVENT_ADD(worker->dupqueue_event);
+	}
 
 	return 0;
 }
@@ -568,8 +592,6 @@ static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
 static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t data_size, void *arg) {
 	struct rrr_cmodule_process_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
-
-	callback_data->total_count++;
 
 	if (worker->do_duplication_queue) {
 		const struct rrr_msg_msg *msg = data;
@@ -583,8 +605,6 @@ static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t dat
 
 		return rrr_cmodule_dupqueue_put(worker->dupqueue, MSG_TOPIC_PTR(msg), MSG_TOPIC_LENGTH(msg), data, data_size);
 	}
-
-	callback_data->processed_count++;
 
 	return __rrr_cmodule_worker_loop_message_process (
 		worker,
@@ -612,9 +632,6 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 	struct rrr_cmodule_worker_event_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
 
-	callback_data->read_callback_data.total_count = 0;
-	callback_data->read_callback_data.processed_count = 0;
-
 	retry:
 	if (worker->received_stop_signal) {
 		RRR_DBG_1("child worker fork named %s pid %ld received stop signal while reading from mmap channel\n",
@@ -638,12 +655,6 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 		}
 		rrr_posix_usleep(1);
 		goto retry;
-	}
-
-	unsigned int duplicate_count = callback_data->read_callback_data.total_count - callback_data->read_callback_data.processed_count;
-	if (duplicate_count > 0) {
-		RRR_DBG_1("%u messages were duplicates and have not been processed for child worker for named %s pid %ld\n",
-	    			duplicate_count, worker->name, (long) getpid());
 	}
 
 	return 0;
@@ -734,12 +745,11 @@ static void __rrr_cmodule_worker_event_dupqueue (
 	(void)(fd);
 	(void)(flags);
 
-	if (RRR_DEBUGLEVEL_3) {
-		size_t count;
-		size_t dup_count;
-		rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
-		RRR_DBG_3("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
-	}
+	size_t count;
+	size_t dup_count;
+	rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
+
+	RRR_DBG_1("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
 
 	if (rrr_cmodule_dupqueue_read_and_clear (
 		worker->dupqueue,
@@ -750,6 +760,8 @@ static void __rrr_cmodule_worker_event_dupqueue (
 				worker->name, (long) getpid());
 		rrr_event_dispatch_break(worker->event_queue_worker);
 	}
+
+	EVENT_REMOVE(worker->dupqueue_event);
 }
 
 static void __rrr_cmodule_worker_event_spawn (
@@ -903,11 +915,12 @@ static int __rrr_cmodule_worker_loop (
 		}
 	};
 
-	if (rrr_event_collection_push_oneshot (
+	if (rrr_event_collection_push_periodic (
 			&worker->dupqueue_event,
 			&events,
 			__rrr_cmodule_worker_event_dupqueue,
-			&callback_data
+			&callback_data,
+			10 * 1000 // 10 ms
 	) != 0) {
 		RRR_MSG_0("Failed to create dupqueue event in %s\n", __func__);
 		goto out_cleanup_events;
