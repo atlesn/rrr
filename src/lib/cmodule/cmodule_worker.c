@@ -560,18 +560,9 @@ static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
 	if (!worker->do_duplication_queue)
 		return 0;
 
-	if (RRR_DEBUGLEVEL_3) {
-		size_t count;
-		size_t dup_count;
-		rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
-		RRR_DBG_3("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
-	}
+	EVENT_ACTIVATE(worker->dupqueue_event);
 
-	return rrr_cmodule_dupqueue_read_and_clear (
-		worker->dupqueue,
-		__rrr_cmodule_worker_loop_message_callback,
-		callback_data
-	);
+	return 0;
 }
 
 static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t data_size, void *arg) {
@@ -732,6 +723,35 @@ int __rrr_cmodule_worker_send_pong (
 	return ret;
 }
 
+static void __rrr_cmodule_worker_event_dupqueue (
+		evutil_socket_t fd,
+		short flags,
+		void *arg
+) {
+	struct rrr_cmodule_worker_event_callback_data *callback_data = arg;
+	struct rrr_cmodule_worker *worker = callback_data->worker;
+
+	(void)(fd);
+	(void)(flags);
+
+	if (RRR_DEBUGLEVEL_3) {
+		size_t count;
+		size_t dup_count;
+		rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
+		RRR_DBG_3("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
+	}
+
+	if (rrr_cmodule_dupqueue_read_and_clear (
+		worker->dupqueue,
+		__rrr_cmodule_worker_loop_message_callback,
+		&callback_data->read_callback_data
+	) != 0) {
+		RRR_MSG_0("Error from dupqueue in worker fork named %s pid %ld\n",
+				worker->name, (long) getpid());
+		rrr_event_dispatch_break(worker->event_queue_worker);
+	}
+}
+
 static void __rrr_cmodule_worker_event_spawn (
 		evutil_socket_t fd,
 		short flags,
@@ -882,6 +902,16 @@ static int __rrr_cmodule_worker_loop (
 			0
 		}
 	};
+
+	if (rrr_event_collection_push_oneshot (
+			&worker->dupqueue_event,
+			&events,
+			__rrr_cmodule_worker_event_dupqueue,
+			&callback_data
+	) != 0) {
+		RRR_MSG_0("Failed to create dupqueue event in %s\n", __func__);
+		goto out_cleanup_events;
+	}
 
 	if (rrr_event_collection_push_periodic_new (
 			&event_spawn,
