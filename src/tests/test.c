@@ -151,7 +151,7 @@ int rrr_test_library_functions (
 	int ret_tmp = 0;
 
 	// OR all the return values, don't stop if a test fails
-/*
+
 	TEST_BEGIN("rrr_allocator") {
 		ret_tmp = rrr_test_allocator(fork_handler);
 	} TEST_RESULT(ret_tmp == 0);
@@ -337,8 +337,6 @@ int rrr_test_library_functions (
 	} TEST_RESULT(ret_tmp == 0);
 
 	ret |= ret_tmp;
-
-	*/
 
 	TEST_BEGIN("dupqueue") {
 		ret_tmp = rrr_test_cmodule_dupqueue();

@@ -19,39 +19,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 */
 
-/*
-#include <stdlib.h>
-#include <signal.h>
-#include <string.h>
-#include <poll.h>
-
-
-#include "cmodule_worker.h"
-#include "cmodule_channel.h"
-#include "cmodule_struct.h"
-
-#include "../fork.h"
-#include "../mmap_channel.h"
-#include "../discern_stack.h"
-#include "../discern_stack_helper.h"
-#include "../common.h"
-#include "../rrr_shm.h"
-#include "../profiling.h"
-#include "../instance_config.h"
-#include "../event/event.h"
-#include "../event/event_collection.h"
-#include "../event/event_collection_struct.h"
-#include "../event/event_functions.h"
-#include "../messages/msg_addr.h"
-#include "../messages/msg_log.h"
-#include "../messages/msg_msg.h"
-#include "../mqtt/mqtt_topic.h"
-#include "../util/gnu.h"
-#include "../util/posix.h"
-#include "../util/rrr_time.h"
-#include "../stats/stats_message.h"
-*/
-
 #include <assert.h>
 #include <stdint.h>
 #include <unistd.h>
@@ -89,7 +56,7 @@ int rrr_cmodule_dupqueue_new (struct rrr_cmodule_dupqueue **res) {
 
 void rrr_cmodule_dupqueue_destroy (struct rrr_cmodule_dupqueue *queue) {
 	for (size_t i = 0; i < queue->entries_pos; i++) {
-		rrr_free(queue->entries[i].data);
+		RRR_FREE_IF_NOT_NULL(queue->entries[i].data);
 	}
 	rrr_free(queue->topics);
 	rrr_free(queue->entries);
@@ -108,22 +75,15 @@ int rrr_cmodule_dupqueue_put (
 		size_t topics_pos = 0;
 		while (topics_pos < queue->topics_pos) {
 			if (topic_len == entry->topic_len && memcmp(queue->topics + topics_pos, topic, topic_len) == 0) {
-				if (data_size > entry->data_size) {
-					void *data_new = rrr_allocate(data_size);
-					if (data_new == NULL) {
-						RRR_MSG_0("Failed to allocate data in %s\n", __func__);
-						return 1;
-					}
-					entry->data = data_new;
-					memcpy(data_new, entry->data, data_size);
-					rrr_free(entry->data);
-					entry->data = data_new;
-				}
+				memset(queue->topics + topics_pos, '\0', topic_len);
 
-				entry->data_size = data_size;
+				rrr_free(entry->data);
+				entry->data = NULL;
+				entry->data_size = 0;
 
-				return 0;
+				break;
 			}
+
 			topics_pos += entry->topic_len;
 			entry++;
 		}
@@ -144,10 +104,7 @@ int rrr_cmodule_dupqueue_put (
 		queue->entries_size = entries_size_new;
 	}
 
-	printf("Topic len is %lu\n", topic_len);
-
 	if (topic_len > 0) {
-	write(0, topic, topic_len);
 		size_t topics_pos_new = queue->topics_pos + topic_len;
 		assert (topics_pos_new > queue->topics_pos);
 
@@ -164,8 +121,6 @@ int rrr_cmodule_dupqueue_put (
 
 			queue->topics = topics_new;
 			queue->topics_len = topics_len_new;
-
-			printf("Allocated topics length %lu\n", queue->topics_len);
 		}
 		memcpy(queue->topics + queue->topics_pos, topic, topic_len);
 	}
@@ -183,7 +138,6 @@ int rrr_cmodule_dupqueue_put (
 
 	queue->topics_pos += topic_len;
 	queue->entries[queue->entries_pos++] = entry;
-		printf("Topics pos is %lu\n", queue->topics_pos);
 
 	return 0;
 }
@@ -195,20 +149,20 @@ int rrr_cmodule_dupqueue_read_and_clear (
 ) {
 	int ret = 0;
 
-	size_t topic_pos = 0;
 	for (size_t i = 0; i < queue->entries_pos; i++) {
 		struct rrr_cmodule_dupqueue_entry *entry = &queue->entries[i];
+
+		if (entry->data == NULL)
+			continue;
 
 		if ((ret = callback(entry->data, entry->data_size, callback_arg)) != 0) {
 			goto out;
 		}
-
-		topic_pos += entry->topic_len;
 	}
 
 	out:
 	for (size_t i = 0; i < queue->entries_pos; i++) {
-		rrr_free(queue->entries[i].data);
+		RRR_FREE_IF_NOT_NULL(queue->entries[i].data);
 	}
 	queue->entries_pos = 0;
 	queue->topics_pos = 0;

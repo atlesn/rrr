@@ -30,28 +30,28 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 static const char topic_a[] = "my-topic-a";
 static const char topic_b[] = "my-topic-b";
-static const char data_template[] = "datadatadatadata";
-static int arg_template = 0xdeadbeef;
+static const char data_a[] = "my-data-a";
+static const char data_b[] = "my-data-b";
 
-static volatile int callback_count = 0;
+struct rrr_test_cmodule_spec {
+	const char *datas[3];
+	int data_pos;
+};
 
 static int __rrr_test_cmodule_read_callback (const void *data, size_t data_size, void *arg) {
-	if (*(int*)arg != arg_template || arg != &arg_template) {
-		TEST_MSG("Invalid argument\n");
-		return 1;
-	}
+	struct rrr_test_cmodule_spec *spec = arg;
 
-	if (data_size != strlen(data_template)) {
+	if (data_size != strlen(spec->datas[spec->data_pos])) {
 		TEST_MSG("Data size mismatch\n");
 		return 1;
 	}
 
-	if (memcmp(data, data_template, data_size) != 0) {
+	if (memcmp(data, spec->datas[spec->data_pos], data_size) != 0) {
 		TEST_MSG("Data mismatch\n");
 		return 1;
 	}
 
-	callback_count++;
+	spec->data_pos++;
 
 	return 0;
 }
@@ -60,121 +60,172 @@ int rrr_test_cmodule_dupqueue (void) {
 	int ret = 0;
 
 	struct rrr_cmodule_dupqueue *queue;
+	struct rrr_test_cmodule_spec spec = {0};
 
 	if ((ret = rrr_cmodule_dupqueue_new(&queue)) != 0) {
 		goto out;
 	}
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_a, strlen(data_a))) != 0) {
 		goto out_destroy;
 	}
+
+	spec.datas[0] = data_a;
+	spec.data_pos = 0;
 
 	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
 		queue,
 		__rrr_test_cmodule_read_callback,
-		&arg_template
+		&spec
 	)) != 0) {
 		goto out_destroy;
 	}
 
-	if (callback_count != 1) {
-		TEST_MSG("Callback count was not 1\n");
+	if (spec.data_pos != 1) {
+		TEST_MSG("A: Callback count was not 1\n");
 		ret = 1;
 		goto out_destroy;
 	}
 
 	/* ===================================================== */
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
+
+	spec.datas[0] = data_b;
+	spec.data_pos = 0;
 
 	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
 		queue,
 		__rrr_test_cmodule_read_callback,
-		&arg_template
+		&spec
 	)) != 0) {
 		goto out_destroy;
 	}
 
-	if (callback_count != 2) {
-		TEST_MSG("Callback count was not 2\n");
+	if (spec.data_pos != 1) {
+		TEST_MSG("B: Callback count was not 1\n");
 		ret = 1;
 		goto out_destroy;
 	}
 
 	/* ===================================================== */
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
+
+	spec.datas[0] = data_b;
+	spec.data_pos = 0;
 
 	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
 		queue,
 		__rrr_test_cmodule_read_callback,
-		&arg_template
+		&spec
 	)) != 0) {
 		goto out_destroy;
 	}
 
-	if (callback_count != 3) {
-		TEST_MSG("Callback count was not 3\n");
+	if (spec.data_pos != 1) {
+		TEST_MSG("C: Callback count was not 1\n");
 		ret = 1;
 		goto out_destroy;
 	}
 
 	/* ===================================================== */
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_a, strlen(data_a))) != 0) {
 		goto out_destroy;
 	}
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
+
+	spec.datas[0] = data_a;
+	spec.datas[1] = data_b;
+	spec.data_pos = 0;
 
 	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
 		queue,
 		__rrr_test_cmodule_read_callback,
-		&arg_template
+		&spec
 	)) != 0) {
 		goto out_destroy;
 	}
 
-	if (callback_count != 5) {
-		TEST_MSG("Callback count was not 5\n");
+	if (spec.data_pos != 2) {
+		TEST_MSG("D: Callback count was not 2\n");
 		ret = 1;
 		goto out_destroy;
 	}
 
 	/* ===================================================== */
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_a, strlen(data_a))) != 0) {
 		goto out_destroy;
 	}
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, NULL, 0, data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, NULL, 0, data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
 
-	if ((ret = rrr_cmodule_dupqueue_put(queue, NULL, 0, data_template, strlen(data_template))) != 0) {
+	if ((ret = rrr_cmodule_dupqueue_put(queue, NULL, 0, data_b, strlen(data_b))) != 0) {
 		goto out_destroy;
 	}
+
+	spec.datas[0] = data_a;
+	spec.datas[1] = data_b;
+	spec.datas[2] = data_b;
+	spec.data_pos = 0;
 
 	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
 		queue,
 		__rrr_test_cmodule_read_callback,
-		&arg_template
+		&spec
 	)) != 0) {
 		goto out_destroy;
 	}
 
-	if (callback_count != 8) {
-		TEST_MSG("Callback count was not 8\n");
+	if (spec.data_pos != 3) {
+		TEST_MSG("E: Callback count was not 3\n");
+		ret = 1;
+		goto out_destroy;
+	}
+
+	/* ===================================================== */
+
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_a, strlen(data_a))) != 0) {
+		goto out_destroy;
+	}
+
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_b, strlen(topic_b), data_b, strlen(data_b))) != 0) {
+		goto out_destroy;
+	}
+
+	if ((ret = rrr_cmodule_dupqueue_put(queue, topic_a, strlen(topic_a), data_a, strlen(data_a))) != 0) {
+		goto out_destroy;
+	}
+
+	spec.datas[0] = data_b;
+	spec.datas[1] = data_a;
+	spec.data_pos = 0;
+
+	if ((ret = rrr_cmodule_dupqueue_read_and_clear (
+		queue,
+		__rrr_test_cmodule_read_callback,
+		&spec
+	)) != 0) {
+		goto out_destroy;
+	}
+
+	if (spec.data_pos != 2) {
+		TEST_MSG("F: Callback count was not 2\n");
 		ret = 1;
 		goto out_destroy;
 	}
