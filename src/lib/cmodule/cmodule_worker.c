@@ -652,7 +652,7 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 	unsigned int duplicate_count = callback_data->read_callback_data.total_count - callback_data->read_callback_data.processed_count;
 	if (duplicate_count > 0) {
 		RRR_DBG_1("%u messages were duplicates and have not been processed for child worker for named %s pid %ld\n",
-	    			worker->name, (long) getpid());
+	    			duplicate_count, worker->name, (long) getpid());
 	}
 
 	return 0;
