@@ -106,6 +106,7 @@ TESTS = test_passwd.sh sha1/shatest sha256/shatest ${testcxx_test} \
 	test_averager.sh         \
 	test_cacher.sh           \
 	test_cmodule.sh          \
+	test_dupqueue.sh         \
 	test_cmodule_subs.sh     \
 	test_dummy.sh            \
 	test_fifo.sh             \
