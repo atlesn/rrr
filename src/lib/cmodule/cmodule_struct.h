@@ -83,6 +83,7 @@ struct rrr_cmodule_worker {
 	// Used by fork only
 	int ping_received;
 	rrr_event_handle dupqueue_event;
+	uint64_t dupqueue_drop_count;
 
 	// Used by parent reader thread only. Unprotected, only access from reader thread.
 	rrr_time_us_t pong_receive_time;
