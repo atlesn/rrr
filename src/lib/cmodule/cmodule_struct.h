@@ -42,6 +42,7 @@ struct rrr_cmodule_worker {
 	enum rrr_cmodule_process_mode process_mode;
 	int do_spawning;
 	int do_drop_on_error;
+	int do_duplication_queue;
 
 	// Managed structures
 	char *name;
@@ -64,6 +65,8 @@ struct rrr_cmodule_worker {
 
 	unsigned long long int to_fork_write_retry_counter;
 	unsigned long long int to_parent_write_retry_counter;
+
+	struct rrr_cmodule_dupqueue *dupqueue;
 
 	uint64_t total_msg_processed;
 

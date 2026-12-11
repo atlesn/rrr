@@ -1,4 +1,4 @@
-rrr (1.40-5) trixie; urgency=medium
+rrr (1.40-6) trixie; urgency=medium
 
   * RUNNING DEVELOPMENT RELEASE
 
@@ -11,6 +11,8 @@ rrr (1.40-5) trixie; urgency=medium
     * New configuration parameter X_worker_fanout to duplicate messages to cmodule workers
     * Configuration parameter for HTTP/TLS client modules to disable check of
       server certificates
+    * New duplication queue for cmodules dropping messages with same topic in high load
+      situations.
 
   * Fixes:
     * Conformity to HTTP2 library with respect to when data for response or request
