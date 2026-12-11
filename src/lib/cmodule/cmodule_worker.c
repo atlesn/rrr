@@ -759,6 +759,8 @@ static void __rrr_cmodule_worker_event_dupqueue (
 	size_t dup_count;
 	rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
 
+	worker->dupqueue_drop_count += dup_count;
+
 	RRR_DBG_2("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
 
 	if (rrr_cmodule_dupqueue_read_and_clear (
@@ -835,7 +837,14 @@ static void __rrr_cmodule_worker_event_stats (
 
 	__rrr_cmodule_worker_get_and_reset_dupqueue_stats (&drop_count, worker);
 
-	RRR_DBG_1("Duplication queue drop count for worker %s %ull/s\n", worker->name);
+	if (worker->do_duplication_queue) {
+		if (drop_count > 100) {
+			RRR_MSG_0("Warning: High duplication queue drop count per second for worker %s: %llu\n", worker->name, drop_count);
+		}
+		else {
+			RRR_DBG_1("Duplication queue drop count per second for worker %s: %llu\n", worker->name, drop_count);
+		}
+	}
 }
 
 static int __rrr_cmodule_worker_event_periodic (
@@ -967,6 +976,7 @@ static int __rrr_cmodule_worker_loop (
 		RRR_MSG_0("Failed to create stats event in %s\n", __func__);
 		goto out_cleanup_events;
 	}
+	EVENT_ADD(event_stats);
 
 	if (rrr_event_collection_push_periodic_new (
 			&event_spawn,
