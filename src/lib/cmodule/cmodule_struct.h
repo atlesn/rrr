@@ -42,6 +42,7 @@ struct rrr_cmodule_worker {
 	enum rrr_cmodule_process_mode process_mode;
 	int do_spawning;
 	int do_drop_on_error;
+	int do_duplication_queue;
 
 	// Managed structures
 	char *name;
@@ -65,6 +66,8 @@ struct rrr_cmodule_worker {
 	unsigned long long int to_fork_write_retry_counter;
 	unsigned long long int to_parent_write_retry_counter;
 
+	struct rrr_cmodule_dupqueue *dupqueue;
+
 	uint64_t total_msg_processed;
 
 	struct rrr_settings *settings_parent;
@@ -79,6 +82,8 @@ struct rrr_cmodule_worker {
 
 	// Used by fork only
 	int ping_received;
+	rrr_event_handle dupqueue_event;
+
 	// Used by parent reader thread only. Unprotected, only access from reader thread.
 	rrr_time_us_t pong_receive_time;
 

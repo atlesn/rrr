@@ -155,7 +155,8 @@ int rrr_cmodule_main_worker_fork_start (
 			cmodule->config_data.worker_spawn_interval,
 			cmodule->config_data.process_mode,
 			cmodule->config_data.do_spawning,
-			cmodule->config_data.do_drop_on_error
+			cmodule->config_data.do_drop_on_error,
+			cmodule->config_data.do_duplication_queue
 	)) != 0) {
 		RRR_MSG_0("Could not create worker in rrr_cmodule_worker_fork_start\n");
 		goto out_parent_destroy_event_queue;
