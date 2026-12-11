@@ -1117,6 +1117,9 @@ int rrr_cmodule_helper_parse_config (
 	RRR_INSTANCE_CONFIG_STRING_SET("_drop_on_error");
 	RRR_INSTANCE_CONFIG_PARSE_OPTIONAL_YESNO(config_string, do_drop_on_error, 0);
 
+	RRR_INSTANCE_CONFIG_STRING_SET("_duplication_queue");
+	RRR_INSTANCE_CONFIG_PARSE_OPTIONAL_YESNO(config_string, do_duplication_queue, 0);
+
 	RRR_INSTANCE_CONFIG_STRING_SET("_log_prefix");
 	RRR_INSTANCE_CONFIG_PARSE_OPTIONAL_UTF8_DEFAULT_NULL(config_string, log_prefix);
 

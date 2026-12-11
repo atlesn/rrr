@@ -2,7 +2,7 @@
 
 Read Route Record
 
-Copyright (C) 2020-2025 Atle Solbakken atle@goliathdns.no
+Copyright (C) 2020-2026 Atle Solbakken atle@goliathdns.no
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -422,17 +422,19 @@ struct rrr_cmodule_process_callback_data {
 	int (*process_callback) (RRR_CMODULE_PROCESS_CALLBACK_ARGS);
 	void *process_callback_arg;
 	unsigned int total_count;
+	unsigned int processed_count;
 };
 
-static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t data_size, void *arg) {
-	struct rrr_cmodule_process_callback_data *callback_data = arg;
-	struct rrr_cmodule_worker *worker = callback_data->worker;
-
+static int __rrr_cmodule_worker_loop_message_process (
+		struct rrr_cmodule_worker *worker,
+		const void *data,
+		size_t data_size,
+		int (*process_callback) (RRR_CMODULE_PROCESS_CALLBACK_ARGS),
+		void *process_callback_arg
+) {
 	int ret = 0;
 
 	const struct rrr_msg_msg *msg = data;
-
-	callback_data->total_count++;
 
 	if (RRR_MSG_IS_CTRL(msg)) {
 		RRR_DBG_5("cmodule worker %s received control message\n", worker->name);
@@ -448,7 +450,7 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 		RRR_MSG_0("Warning: Received a message in worker %s but no processor function is defined in configuration, dropping message\n",
 				worker->name);
 	}
-	else if (callback_data->process_callback == NULL) {
+	else if (process_callback == NULL) {
 		RRR_BUG("BUG: Received a message in cmodule worker while no process callback was set\n");
 	}
 	else {
@@ -462,7 +464,7 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 
 		worker->total_msg_mmap_to_fork++;
 
-		RRR_DBG_3("Received a message with timestamp %" PRIu64 " in worker fork '%s'\n",
+		RRR_DBG_3("Processing message with timestamp %" PRIu64 " in worker fork '%s'\n",
 				msg->timestamp, worker->name);
 		RRR_DBG_5("cmodule worker %s received message of size %" PRIrrrl ", calling processor function\n",
 				worker->name, MSG_TOTAL_SIZE(msg_msg));
@@ -476,8 +478,8 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 			};
 
 			struct rrr_cmodule_process_method_callback_data apply_callback_data = {
-				callback_data->process_callback,
-				callback_data->process_callback_arg,
+				process_callback,
+				process_callback_arg,
 				worker,
 				msg_msg,
 				msg_addr,
@@ -514,8 +516,8 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 		}
 		else {
 			ret = __rrr_cmodule_worker_loop_process (
-					callback_data->process_callback,
-					callback_data->process_callback_arg,
+					process_callback,
+					process_callback_arg,
 					worker,
 					msg_msg,
 					msg_addr,
@@ -536,9 +538,34 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 	return ret;
 }
 
+static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t data_size, void *arg) {
+	struct rrr_cmodule_process_callback_data *callback_data = arg;
+	struct rrr_cmodule_worker *worker = callback_data->worker;
+
+	callback_data->processed_count++;
+
+	return __rrr_cmodule_worker_loop_message_process (
+		worker,
+		data,
+		data_size,
+		callback_data->process_callback,
+		callback_data->process_callback_arg
+	);
+}
+
 static int __rrr_cmodule_worker_loop_read_done_callback (void *arg) {
 	struct rrr_cmodule_process_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
+
+	if (!worker->do_duplication_queue)
+		return 0;
+
+	if (RRR_DEBUGLEVEL_3) {
+		size_t count;
+		size_t dup_count;
+		rrr_cmodule_dupqueue_count (&count, &dup_count, worker->dupqueue);
+		RRR_DBG_3("Processing %zu entries from duplication queue (%zu entries have been dropped)\n", count, dup_count);
+	}
 
 	return rrr_cmodule_dupqueue_read_and_clear (
 		worker->dupqueue,
@@ -551,12 +578,30 @@ static int __rrr_cmodule_worker_loop_read_callback (const void *data, size_t dat
 	struct rrr_cmodule_process_callback_data *callback_data = arg;
 	struct rrr_cmodule_worker *worker = callback_data->worker;
 
-	const struct rrr_msg_msg *msg = data;
-	if (!MSG_IS_MSG(msg)) {
-		return rrr_cmodule_dupqueue_put(worker->dupqueue, NULL, 0, data, data_size);
+	callback_data->total_count++;
+
+	if (worker->do_duplication_queue) {
+		const struct rrr_msg_msg *msg = data;
+
+		if (!MSG_IS_MSG(msg)) {
+			return rrr_cmodule_dupqueue_put(worker->dupqueue, NULL, 0, data, data_size);
+		}
+
+		RRR_DBG_3("Received a message with timestamp %" PRIu64 " in worker fork '%s', adding to duplication queue\n",
+				msg->timestamp, worker->name);
+
+		return rrr_cmodule_dupqueue_put(worker->dupqueue, MSG_TOPIC_PTR(msg), MSG_TOPIC_LENGTH(msg), data, data_size);
 	}
 
-	return rrr_cmodule_dupqueue_put(worker->dupqueue, MSG_TOPIC_PTR(msg), MSG_TOPIC_LENGTH(msg), data, data_size);
+	callback_data->processed_count++;
+
+	return __rrr_cmodule_worker_loop_message_process (
+		worker,
+		data,
+		data_size,
+		callback_data->process_callback,
+		callback_data->process_callback_arg
+	);
 }
 
 struct rrr_cmodule_worker_event_callback_data {
@@ -577,6 +622,7 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 	struct rrr_cmodule_worker *worker = callback_data->worker;
 
 	callback_data->read_callback_data.total_count = 0;
+	callback_data->read_callback_data.processed_count = 0;
 
 	retry:
 	if (worker->received_stop_signal) {
@@ -601,6 +647,12 @@ static int __rrr_cmodule_worker_event_mmap_channel_data_available (
 		}
 		rrr_posix_usleep(1);
 		goto retry;
+	}
+
+	unsigned int duplicate_count = callback_data->read_callback_data.total_count - callback_data->read_callback_data.processed_count;
+	if (duplicate_count > 0) {
+		RRR_DBG_1("%u messages were duplicates and have not been processed for child worker for named %s pid %ld\n",
+	    			worker->name, (long) getpid());
 	}
 
 	return 0;
@@ -826,6 +878,7 @@ static int __rrr_cmodule_worker_loop (
 			worker,
 			callbacks->process_callback,
 			callbacks->process_callback_arg,
+			0,
 			0
 		}
 	};
@@ -1256,7 +1309,8 @@ int rrr_cmodule_worker_init (
 		rrr_time_us_t spawn_interval,
 		enum rrr_cmodule_process_mode process_mode,
 		int do_spawning,
-		int do_drop_on_error
+		int do_drop_on_error,
+		int do_duplication_queue
 ) {
 	int ret = 0;
 
@@ -1327,6 +1381,7 @@ int rrr_cmodule_worker_init (
 	worker->process_mode = process_mode;
 	worker->do_spawning = do_spawning;
 	worker->do_drop_on_error = do_drop_on_error;
+	worker->do_duplication_queue = do_duplication_queue;
 
 	pthread_mutex_lock(&worker->pid_lock);
 	worker->pid = 0;

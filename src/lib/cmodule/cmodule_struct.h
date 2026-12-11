@@ -42,6 +42,7 @@ struct rrr_cmodule_worker {
 	enum rrr_cmodule_process_mode process_mode;
 	int do_spawning;
 	int do_drop_on_error;
+	int do_duplication_queue;
 
 	// Managed structures
 	char *name;

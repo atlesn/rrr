@@ -39,6 +39,7 @@ struct rrr_cmodule_dupqueue {
 	struct rrr_cmodule_dupqueue_entry *entries;
 	size_t entries_size;
 	size_t entries_pos;
+	size_t dup_count;
 };
 
 int rrr_cmodule_dupqueue_new (struct rrr_cmodule_dupqueue **res) {
@@ -80,6 +81,8 @@ int rrr_cmodule_dupqueue_put (
 				rrr_free(entry->data);
 				entry->data = NULL;
 				entry->data_size = 0;
+
+				queue->dup_count++;
 
 				break;
 			}
@@ -166,6 +169,16 @@ int rrr_cmodule_dupqueue_read_and_clear (
 	}
 	queue->entries_pos = 0;
 	queue->topics_pos = 0;
+	queue->dup_count = 0;
 
 	return ret;
+}
+
+void rrr_cmodule_dupqueue_count (
+		size_t *count,
+		size_t *dup_count,
+		struct rrr_cmodule_dupqueue *queue
+) {
+	*count = queue->entries_pos - queue->dup_count;
+	*dup_count = queue->dup_count;
 }

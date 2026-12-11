@@ -43,5 +43,10 @@ int rrr_cmodule_dupqueue_read_and_clear (
 		int (*callback)(const void *data, size_t data_size, void *arg),
 		void *callback_arg
 );
+void rrr_cmodule_dupqueue_count (
+		size_t *count,
+		size_t *dup_count,
+		struct rrr_cmodule_dupqueue *queue
+);
 
 #endif /* RRR_CMODULE_DUPQUEUE_H */
