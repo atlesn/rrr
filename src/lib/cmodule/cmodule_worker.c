@@ -571,12 +571,13 @@ static int __rrr_cmodule_worker_loop_message_callback (const void *data, size_t 
 
 	if (callback_data->processing_count == 1000) {
 		uint64_t interval = callback_data->processing_time / 5;
+
+		RRR_DBG_1("Processing time for 1000 messages: %" PRIu64 "us, set duplication queue interval to %" PRIu64 "us in worker %s\n",
+				callback_data->processing_time, interval, worker->name);
+
 		callback_data->processing_time = 0;
 		callback_data->processing_count = 0;
 		EVENT_INTERVAL_SET(worker->dupqueue_event, interval);
-
-		RRR_DBG_1("Processing time for 1000 messages: %luus, set duplication queue interval to %luus in worker %s\n",
-				callback_data->processing_time, interval, worker->name);
 	}
 
 	out:

@@ -1,3 +1,9 @@
+rrr (1.40-6forky2) forky; urgency=medium
+
+  * Forky release
+
+ -- Atle Solbakken <atle@goliathdns.no>  Fri, 11 Dec 2026 13:27:35 +0100
+
 rrr (1.40-6) trixie; urgency=medium
 
   * RUNNING DEVELOPMENT RELEASE
